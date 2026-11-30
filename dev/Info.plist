@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>tmt</string>
+  <key>CFBundleIdentifier</key><string>one.mich.tmt</string>
+  <key>CFBundleExecutable</key><string>tmt</string>
+  <key>CFBundleIconFile</key><string>tmt</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.0.1</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>A program running in tmt would like to use the microphone.</string>
+  <key>NSCameraUsageDescription</key><string>A program running in tmt would like to use the camera.</string>
+  <key>NSAppleEventsUsageDescription</key><string>A program running in tmt would like to control another app.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>A program running in tmt would like to reach devices on your local network.</string>
+</dict></plist>

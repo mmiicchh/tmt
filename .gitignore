@@ -1,0 +1,6 @@
+.build/
+Frameworks/
+Resources/
+tmt.app/
+.DS_Store
+dist/
