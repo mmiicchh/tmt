@@ -23,7 +23,7 @@ tmux owns the sessions, their windows and their persistence. tmt only shows them
 
 ## Install
 
-    brew install --cask mmiicchh/tap/tmt
+    brew install mmiicchh/tap/tmt-terminal
 
 This installs tmt.app, the `tmt` command and tmux. tmt needs macOS 14 or later. It is built for
 Apple Silicon and Intel Macs, and tested on Apple Silicon only.
