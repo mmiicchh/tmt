@@ -21,6 +21,13 @@ tmux owns the sessions, their windows and their persistence. tmt only shows them
 - Keeps the Mac awake while it runs, as `caffeinate` does.
 - Takes commands from other programs over a control socket.
 
+## Install
+
+    brew install --cask mmiicchh/tap/tmt
+
+This installs tmt.app, the `tmt` command and tmux. tmt needs macOS 14 or later. It is built for
+Apple Silicon and Intel Macs, and tested on Apple Silicon only.
+
 ## Philosophy
 
 tmt is minimal on purpose. It does not replace the tools you already run; it lets each of them
@@ -41,17 +48,15 @@ do its job.
 Other programs can drive tmt over a local socket, and `tmt ctl` does the same from a shell.
 [docs/control.md](docs/control.md) describes the protocol.
 
-## Build and run
+## Build from source
 
-tmt has no download yet, so you build it from source. You need tmux, Xcode, `brew install zig`
-and `xcodebuild -downloadComponent MetalToolchain`.
+You need tmux, Xcode, `brew install zig` and `xcodebuild -downloadComponent MetalToolchain`.
 
     dev/build-engine.sh  # once: builds the terminal engine from Ghostty's source (several minutes)
     dev/build-app.sh     # builds tmt.app
     swift run tmt        # or run it without building the app
 
-tmt.app carries its own terminfo and themes, so it does not need Ghostty.app installed. It is
-built for Apple Silicon and Intel Macs, and tested on Apple Silicon only.
+tmt.app carries its own terminfo and themes, so it does not need Ghostty.app installed.
 tmt does not start inside a tmux session: from a tmux pane, open it with `open tmt.app`.
 
     swift test           # unit tests; they use a tmux server of their own
