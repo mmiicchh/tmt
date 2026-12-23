@@ -28,9 +28,27 @@ enum Menus {
             item("Zoom", #selector(NSWindow.performZoom(_:))),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]), .separator(),
             item("Close", #selector(NSWindow.performClose(_:)), "w"), .separator(),
-            item("Group Tabs", #selector(AppDelegate.toggleGrouping)), aboveTabs,
+            item("Arrange Tabs", #selector(AppDelegate.toggleOrder)), orders(), aboveTabs,
         ])
         return bar
+    }
+
+    private static func orders() -> NSMenuItem {
+        let menu = orderMenu(), item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
+        item.submenu = menu
+        return item
+    }
+
+    /// The orders to choose from, in the Window menu and on a right click on the title bar's switch.
+    /// Choosing one turns it on.
+    static func orderMenu() -> NSMenu {
+        let menu = NSMenu(title: "Arrange Tabs By")
+        for order in Order.allCases where order != .flat {
+            let item = item(order.title, #selector(AppDelegate.chooseOrder(_:)))
+            item.representedObject = order
+            menu.addItem(item)
+        }
+        return menu
     }
 
     private static func item(_ title: String, _ action: Selector, _ key: String = "",

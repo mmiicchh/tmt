@@ -11,7 +11,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
     private var watching: Set<AnyCancellable> = []
     private let ink = Ghostty.shared.color("foreground") ?? .white
     private let cup = NSButton()                                // the "Keep Mac Awake" switch
-    private let boxes = NSButton()                              // the "Group Tabs" switch
+    private let boxes = NSButton()                              // arranges the tabs or not; a right click chooses how
     let notice = Notice()                                       // what the sidebar says when tmt refuses something
     private var peek: Peek!                                     // the panel that shows more of a tab under the pointer
 
@@ -86,6 +86,13 @@ final class MainWindow: NSObject, NSWindowDelegate {
         return sidebar
     }
 
+    /// What a right click at a point of the terminal on screen would offer; `x` and `y` are in points from the window's top left.
+    func choices(atX x: CGFloat, y: CGFloat) -> [String] {
+        guard let terminal = stage.subviews.first as? TerminalView else { return [] }
+        let point = terminal.convert(NSPoint(x: x, y: window.frame.height - y), from: nil)
+        return terminal.link(at: point).map { Opener.choices(for: $0).map(\.title) } ?? []
+    }
+
     func peek(at name: String, top: CGFloat? = nil) throws {
         guard let tab = model.tabs.first(where: { $0.name == name }) else { throw Refusal("There is no tab named “\(name)”.") }
         peek.show(tab.id, at: top ?? 40)
@@ -117,8 +124,8 @@ final class MainWindow: NSObject, NSWindowDelegate {
         cup.toolTip = "Keep Mac awake"
         showAwake()
         boxes.target = NSApp.delegate
-        boxes.action = #selector(AppDelegate.toggleGrouping)
-        boxes.toolTip = "Group tabs"
+        boxes.action = #selector(AppDelegate.toggleOrder)
+        boxes.menu = Menus.orderMenu()
         let content = window.contentView!
         for button in [plus, cup, boxes] {
             button.isBordered = false
@@ -149,6 +156,17 @@ final class MainWindow: NSObject, NSWindowDelegate {
         button.contentTintColor = on ? .controlAccentColor : ink.withAlphaComponent(0.7)
     }
 
+    /// The switch shows the order it turns on, lit while that order is on.
+    private func show(_ order: Order, of arranged: Order) {
+        let symbol = switch arranged {
+        case .flat, .grouped: "rectangle.3.group"
+        case .input: "keyboard"
+        case .output: "text.bubble"
+        }
+        show(order != .flat, at: boxes, symbol, "Arrange tabs")
+        boxes.toolTip = "Arrange tabs: \(arranged.title). Right-click to choose."
+    }
+
     func showAwake() { show(Awake.on, at: cup, "cup.and.saucer", "Keep Mac awake") }
 
     // MARK: Following the model
@@ -160,11 +178,8 @@ final class MainWindow: NSObject, NSWindowDelegate {
             guard let self else { return }
             terminals = terminals.filter { id, _ in tabs.contains { $0.id == id } }
         }.store(in: &watching)
-        model.$tabs.combineLatest(model.$selected).sink { [weak self] in self?.list($0, selected: $1) }.store(in: &watching)
-        model.$grouping.sink { [weak self] on in
-            guard let self else { return }
-            show(on, at: boxes, "rectangle.3.group", "Group tabs")
-        }.store(in: &watching)
+        model.$shown.combineLatest(model.$selected).sink { [weak self] in self?.list($0, selected: $1) }.store(in: &watching)
+        model.$order.combineLatest(model.$arranged).sink { [weak self] in self?.show($0, of: $1) }.store(in: &watching)
         // The model announces a change before making it, so read it on the next turn of the run loop.
         model.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in self?.updateHint() }.store(in: &watching)
         updateHint()
@@ -190,6 +205,8 @@ final class MainWindow: NSObject, NSWindowDelegate {
             if model.selected == id { model.deselect() }
             model.refresh()
         }
+        terminal.onInput = { [weak self] in self?.model.input(in: id) }
+        terminal.folder = { Tmux.folder(of: id) }
         terminals[id] = terminal
         return terminal
     }

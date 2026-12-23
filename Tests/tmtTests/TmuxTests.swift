@@ -29,6 +29,16 @@ struct TmuxTests {
         #expect(Tmux.parse(claude, screensOf: ["$0"], rows: 2, hiding: Prefs.defaultHidden).screens == ["$0": ["done", "❯"]])
     }
 
+    @Test func pinsTheLowestRowThatMatchesAndTakesItOutOfTheRows() {
+        let output = "812\t$0\t1\ta\n812\t$1\t1\tb\n" + mark + "#1 old\nwork\n  #5 \"roadmap\" 1/2 implement · CON-0\n❯\n" + mark + "nothing\n"
+        let whole = Tmux.parse(output, screensOf: ["$0", "$1"], rows: 4, pinning: "^#\\d+ ")
+        #expect(whole.pins == ["$0": "#5 \"roadmap\" 1/2 implement · CON-0"])
+        #expect(whole.screens == ["$0": ["#1 old", "work", "❯"], "$1": ["nothing"]])
+        // With parentheses, the pin is what they capture.
+        #expect(Tmux.parse(output, screensOf: ["$0", "$1"], rows: 4, pinning: #"^(#\d+ "[^"]*")"#).pins == ["$0": "#5 \"roadmap\""])
+        #expect(Tmux.parse(output, screensOf: ["$0", "$1"], rows: 4, pinning: "(").pins.isEmpty)
+    }
+
     @Test func aSessionThatEndedLeavesLaterScreensOut() {
         // tmux stops a chain of commands at the first one that fails.
         let snapshot = Tmux.parse("812\t$1\t1\tb\n" + mark, screensOf: ["$0", "$1"], rows: 2)

@@ -2,7 +2,7 @@ import AppKit
 
 /// Only for a copy started with `--debug`: seeing the windows and acting like a user, so that a script can check a build.
 enum Debug {
-    static let commands: [any Command<AppDelegate>.Type] = [Shot.self, Event.self, TypeText.self, PeekAt.self, Refuse.self, Quit.self]
+    static let commands: [any Command<AppDelegate>.Type] = [Shot.self, Event.self, TypeText.self, PeekAt.self, Refuse.self, Links.self, Quit.self]
 
     struct Shot: Command {
         static let op = "shot"
@@ -12,9 +12,17 @@ enum Debug {
 
     /// Opens the panel that resting the pointer on a tab's card opens. A script has no pointer to rest.
     struct PeekAt: Command {
-        static let op = "peek"
+        static let op = "panel"
         let name: String, y: Double?     // `y`: where the card's top would be, in points below the window's
         func run(on app: AppDelegate) throws { try app.main.peek(at: name, top: y.map { CGFloat($0) }) }
+    }
+
+    /// Says what a right click there would offer, without opening the menu.
+    struct Links: Command {
+        static let op = "link"
+        let x: Double, y: Double
+        func run(on app: AppDelegate) {}
+        func report(on app: AppDelegate) -> [String: Any] { ["choices": app.main.choices(atX: x, y: y)] }
     }
 
     struct Refuse: Command {

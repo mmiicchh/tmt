@@ -4,6 +4,9 @@ import GhosttyKit
 /// libghostty renders into the view's layer on its own thread; the view only forwards size, focus and input.
 final class TerminalView: NSView, NSTextInputClient {
     var onExit: (() -> Void)?
+    var onInput: (() -> Void)?       // a key, a paste or a drop; not the mouse
+    var folder: (() -> String?)?     // where a relative path printed here starts
+    var hovered: String?             // the link the engine sees under the pointer, told only while its link keys are held
     private var surface: ghostty_surface_t?
     private var marked = ""          // IME text being composed
     private var typed: [String]?     // text committed during the current keyDown
@@ -81,6 +84,7 @@ final class TerminalView: NSView, NSTextInputClient {
         if let text = NSPasteboard.general.string(forType: .string) { send(text) }
     }
     private func send(_ text: String) {
+        onInput?()
         if let surface { ghostty_surface_text(surface, text, UInt(text.utf8.count)) }
     }
 
@@ -110,6 +114,7 @@ final class TerminalView: NSView, NSTextInputClient {
     // MARK: Keyboard (follows Ghostty's own macOS key handling)
 
     override func keyDown(with event: NSEvent) {
+        onInput?()
         let wasComposing = !marked.isEmpty
         typed = []
         interpretKeyEvents([event])     // runs the IME; committed text lands in `typed`
@@ -207,11 +212,11 @@ final class TerminalView: NSView, NSTextInputClient {
 
     // MARK: Mouse
 
-    private func position(_ event: NSEvent) {
-        guard let surface else { return }
-        let p = convert(event.locationInWindow, from: nil)
-        ghostty_surface_mouse_pos(surface, p.x, bounds.height - p.y, mods(event.modifierFlags))
+    /// The engine counts a point of the view from its top left.
+    private func point(_ p: NSPoint, _ mods: ghostty_input_mods_e) {
+        if let surface { ghostty_surface_mouse_pos(surface, p.x, bounds.height - p.y, mods) }
     }
+    private func position(_ event: NSEvent) { point(convert(event.locationInWindow, from: nil), mods(event.modifierFlags)) }
     private func button(_ state: ghostty_input_mouse_state_e, _ which: ghostty_input_mouse_button_e, _ event: NSEvent) {
         guard let surface else { return }
         position(event)
@@ -222,7 +227,37 @@ final class TerminalView: NSView, NSTextInputClient {
         button(GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT, event)
     }
     override func mouseUp(with event: NSEvent) { button(GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, event) }
-    override func rightMouseDown(with event: NSEvent) { button(GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT, event) }
+    /// On a link or a path that is there, a right click is tmt's; anywhere else it is the session's.
+    override func rightMouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard let link = link(at: point) else { return button(GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT, event) }
+        // Not as a context menu: over a view that takes text, macOS adds AutoFill to those.
+        Opener.menu(for: link).popUp(positioning: nil, at: point, in: self)
+    }
+
+    /// What is at a point of the view. The engine reports a link only while its link keys are held, so for
+    /// a moment it is told that they are: Command, and Shift for a session that takes the mouse.
+    func link(at point: NSPoint) -> Link? {
+        guard let surface else { return nil }
+        hovered = nil
+        // The engine looks for a link only when the pointer moves, and it is already here: off and back.
+        ghostty_surface_mouse_pos(surface, -1, -1, GHOSTTY_MODS_NONE)
+        let shift = ghostty_surface_mouse_captured(surface) ? GHOSTTY_MODS_SHIFT.rawValue : 0
+        self.point(point, ghostty_input_mods_e(GHOSTTY_MODS_SUPER.rawValue | shift))
+        let hovered = hovered
+        self.point(point, GHOSTTY_MODS_NONE)
+        if let hovered, let link = Link.find(hovered, in: folder?()) { return link }
+        // Not a link to the engine: the word there may still be a path.
+        var word = ghostty_text_s()
+        guard ghostty_surface_quicklook_word(surface, &word) else { return nil }
+        defer { ghostty_surface_free_text(surface, &word) }
+        return Link.find(Ghostty.text(word.text, word.text_len), in: folder?())
+    }
+
+    /// The user clicked a link with the link keys held. The text is as printed: a URL, or a path that may be relative.
+    func open(_ text: String) {
+        if let link = Link.find(text, in: folder?()) { Opener.follow(link) }
+    }
     override func rightMouseUp(with event: NSEvent) { button(GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT, event) }
     override func mouseMoved(with event: NSEvent) { position(event) }
     override func mouseDragged(with event: NSEvent) { position(event) }

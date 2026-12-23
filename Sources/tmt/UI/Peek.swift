@@ -49,13 +49,7 @@ final class Peek {
     }
 
     static func ago(_ seconds: Int) -> String {
-        switch seconds {
-        case ..<5: "printing now"
-        case ..<60: "printed \(seconds)s ago"
-        case ..<3600: "printed \(seconds / 60)m ago"
-        case ..<86400: "printed \(seconds / 3600)h ago"
-        default: "printed \(seconds / 86400)d ago"
-        }
+        seconds < 5 ? "printing now" : "printed \(Model.age(seconds)) ago"
     }
 
     /// Without the indentation the rows all share.
@@ -90,6 +84,8 @@ private struct Panel: View {
                         }
                     }
                 }
+                // The pinned line is not among the rows, so it is repeated here as on the card.
+                if let pin = model.pins[tab.id] { Pin(text: pin) }
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(Peek.rows(screen).enumerated()), id: \.offset) { Text($1.isEmpty ? " " : $1).lineLimit(1) }
                 }

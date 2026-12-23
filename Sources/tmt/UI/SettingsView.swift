@@ -6,8 +6,14 @@ struct SettingsView: View {
     @AppStorage(Prefs.Key.sessionDir) private var sessionDir = ""
     @AppStorage(Prefs.Key.previewRows) private var previewRows = Prefs.defaultRows
     @AppStorage(Prefs.Key.hideLines) private var hideLines = ""
+    @AppStorage(Prefs.Key.pinLine) private var pinLine = ""
     @AppStorage(Prefs.Key.groupBy) private var groupBy = ""
     @AppStorage(Prefs.Key.groupsFirst) private var groupsFirst = ""
+
+    private var notRegex: some View { Text("This is not a regular expression.").font(.caption).foregroundStyle(.red) }
+    private func footnote(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+    }
 
     var body: some View {
         Form {
@@ -19,25 +25,23 @@ struct SettingsView: View {
                 TextField("New sessions start in", text: $sessionDir, prompt: Text("~"))
                 Stepper("Preview rows: \(previewRows)", value: $previewRows, in: Prefs.rowRange)
                 TextField("Hide preview lines", text: $hideLines, prompt: Text(Prefs.defaultHidden))
-                if (try? Regex(Prefs.hiddenLines)) == nil {
-                    Text("This is not a regular expression.").font(.caption).foregroundStyle(.red)
-                }
+                if (try? Regex(Prefs.hiddenLines)) == nil { notRegex }
+                TextField("Pin line", text: $pinLine, prompt: Text(#"^(#\d+ "[^"]*")"#))
+                if (try? Regex(Prefs.pinnedLine)) == nil { notRegex }
+            } footer: {
+                footnote("A screen line that matches “Pin line” is shown under the tab's name, in the accent color. With parentheses, only what the first pair finds is shown.")
             }
             Section {
                 TextField("Auto group", text: $groupBy, prompt: Text(Groups.defaultPattern))
-                if Groups.compile(groupBy) == nil {
-                    Text("This is not a regular expression.").font(.caption).foregroundStyle(.red)
-                }
+                if Groups.compile(groupBy) == nil { notRegex }
                 TextField("Groups first", text: $groupsFirst, prompt: Text("GROUP1; GROUP2"))
             } footer: {
-                Text("While tabs are grouped, a session's group is what the first pair of parentheses finds in its name. The groups listed under “Groups first” go to the top, in that order.")
-                    .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                footnote("While tabs are grouped, a session's group is what the first pair of parentheses finds in its name. The groups listed under “Groups first” go to the top, in that order.")
             }
             Section {
                 LabeledContent("Font and colors") { Button("Open config file", action: openConfig) }
             } footer: {
-                Text("tmt reads your Ghostty config, then ~/.config/tmt/config on top of it. Both use Ghostty's syntax. Changes apply the next time tmt starts.")
-                    .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                footnote("tmt reads your Ghostty config, then ~/.config/tmt/config on top of it. Both use Ghostty's syntax. Changes apply the next time tmt starts.")
             }
         }
         .formStyle(.grouped)

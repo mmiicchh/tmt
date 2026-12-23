@@ -112,6 +112,28 @@ import Testing
         #expect(Tmux.snapshot()?.sessions.map(\.name).sorted() == ["a", "here"])
     }
 
+    @Test func peekReportsEachTabsRowsAndTimesInTheOrderThatSortChose() throws {
+        let control = Control(model: model)
+        _ = try ask(control, #"{"op":"session","name":"notes","create":true}"#)
+        _ = try ask(control, #"{"op":"session","name":"WEB-0","create":true}"#)
+        let peek = try ask(control, #"{"op":"peek"}"#)
+        #expect(peek["order"] as? String == "flat")
+        let sessions = try #require(peek["sessions"] as? [[String: Any]])
+        #expect(sessions.map { $0["name"] as? String } == ["notes", "WEB-0"])
+        #expect(sessions.allSatisfy { $0["printed"] is Int && $0["typed"] == nil && $0["rows"] is [String] && $0["group"] == nil })
+
+        // Another order for one answer, which leaves the sidebar's alone.
+        let once = try #require(try ask(control, #"{"op":"peek","sort":"grouped"}"#)["sessions"] as? [[String: Any]])
+        #expect(once.map { $0["group"] as? String } == ["WEB", nil] && model.order == .flat)
+        #expect(try ask(control, #"{"op":"peek","sort":"newest"}"#)["error"] as? String == "“sort” is one of flat, grouped, input, output.")
+        #expect(try ask(control, #"{"op":"sort","by":"grouped"}"#)["ok"] as? Bool == true)
+        #expect(model.order == .grouped)
+        let grouped = try #require(try ask(control, #"{"op":"peek"}"#)["sessions"] as? [[String: Any]])
+        #expect(grouped.map { $0["name"] as? String } == ["WEB-0", "notes"])
+        #expect(grouped.map { $0["group"] as? String } == ["WEB", nil])
+        #expect(try ask(control, #"{"op":"sort","by":"newest"}"#)["error"] as? String == "“by” is one of flat, grouped, input, output.")
+    }
+
     @Test func aRequestTmtCannotCarryOutSaysWhy() throws {
         struct Fail: Command {
             static let op = "fail"

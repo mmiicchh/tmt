@@ -19,6 +19,9 @@ final class Ghostty {
         ghostty_config_load_default_files(config)
         if FileManager.default.fileExists(atPath: Prefs.configPath) { ghostty_config_load_file(config, Prefs.configPath) }
         ghostty_config_load_recursive_files(config)     // files named by `config-file` lines
+        // The engine says what link is under the pointer only with previews on, and a right click asks it.
+        let own = NSTemporaryDirectory() + "tmt-own-config"
+        if (try? "link-previews = true\n".write(toFile: own, atomically: true, encoding: .utf8)) != nil { ghostty_config_load_file(config, own) }
         ghostty_config_finalize(config)
 
         // libghostty calls these from its own threads: no captures, hop to main before AppKit.
@@ -26,12 +29,22 @@ final class Ghostty {
             userdata: nil,
             supports_selection_clipboard: false,
             wakeup_cb: { _ in DispatchQueue.main.async { ghostty_app_tick(Ghostty.shared.app) } },
-            action_cb: { _, _, action in
-                guard action.tag == GHOSTTY_ACTION_OPEN_URL, let ptr = action.action.open_url.url else { return false }
-                let raw = UnsafeRawBufferPointer(start: ptr, count: Int(action.action.open_url.len))
-                guard let url = URL(string: String(decoding: raw, as: UTF8.self)) else { return false }
-                DispatchQueue.main.async { NSWorkspace.shared.open(url) }
-                return true
+            action_cb: { _, target, action in
+                guard target.tag == GHOSTTY_TARGET_SURFACE, let view = ghostty_surface_userdata(target.target.surface) else { return false }
+                switch action.tag {
+                case GHOSTTY_ACTION_MOUSE_OVER_LINK:
+                    // Told while the view moves the pointer, which it does on the main thread. No link is an empty text.
+                    guard Thread.isMainThread else { return false }
+                    let link = Ghostty.text(action.action.mouse_over_link.url, action.action.mouse_over_link.len)
+                    TerminalView.live(view)?.hovered = link.isEmpty ? nil : link
+                    return true
+                case GHOSTTY_ACTION_OPEN_URL:
+                    let link = Ghostty.text(action.action.open_url.url, action.action.open_url.len)
+                    DispatchQueue.main.async { TerminalView.live(view)?.open(link) }
+                    return true
+                default:
+                    return false
+                }
             },
             // Paste goes through TerminalView.paste, so a program asking to read the clipboard gets no.
             read_clipboard_cb: { _, _, _, _, _, _ in GHOSTTY_CLIPBOARD_READ_UNAVAILABLE },
@@ -43,11 +56,8 @@ final class Ghostty {
                 guard location == GHOSTTY_CLIPBOARD_STANDARD, let content else { return }
                 for item in UnsafeBufferPointer(start: content, count: count) {
                     guard let mime = item.mime, String(cString: mime) == "text/plain", let data = item.data else { continue }
-                    let text = String(decoding: UnsafeRawBufferPointer(start: data, count: item.len), as: UTF8.self)
-                    DispatchQueue.main.async {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(text, forType: .string)
-                    }
+                    let text = Ghostty.text(data, item.len)
+                    DispatchQueue.main.async { Opener.copy(text) }
                     return
                 }
             },
@@ -58,6 +68,11 @@ final class Ghostty {
             }
         )
         app = ghostty_app_new(&runtime, config)
+    }
+
+    /// The engine's text is bytes and their count, and is the engine's to free: copied here.
+    static func text(_ start: UnsafePointer<CChar>?, _ count: some BinaryInteger) -> String {
+        String(decoding: UnsafeRawBufferPointer(start: start, count: Int(count)), as: UTF8.self)
     }
 
     func color(_ key: String) -> NSColor? {
