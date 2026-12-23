@@ -72,13 +72,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         main.showAwake()
     }
 
-    @objc func toggleGrouping() { model.group(!model.grouping) }
+    @objc func toggleOrder() { model.toggleOrder() }
+    @objc func chooseOrder(_ item: NSMenuItem) { model.arrange(by: item.representedObject as! Order) }
 }
 
 extension AppDelegate: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleAwake) { item.state = Awake.on ? .on : .off }
-        if item.action == #selector(toggleGrouping) { item.state = model.grouping ? .on : .off }
+        if item.action == #selector(toggleOrder) { item.state = model.order == .flat ? .off : .on }
+        if item.action == #selector(chooseOrder) { item.state = item.representedObject as? Order == model.arranged ? .on : .off }
         return true
     }
 }

@@ -11,6 +11,7 @@ struct Snapshot: Equatable {
     var sessions: [Session] = []
     var screens: [Session.ID: [String]] = [:]   // the last rows worth showing of each requested session's active pane, indented as they are
     var activity: [Session.ID: Int] = [:]       // when each session's active window last printed, in seconds since 1970
+    var pins: [Session.ID: String] = [:]        // the row of each screen that Settings pins, or what the pattern captures of it
 }
 
 enum Tmux {
@@ -50,20 +51,21 @@ enum Tmux {
 
     /// Every session and the screens of the ones named, in one tmux call. nil when tmux could not be asked,
     /// which must not be mistaken for "there are no sessions".
-    static func snapshot(screensOf ids: [Session.ID] = [], rows: Int = 0, hiding: String = "") -> Snapshot? {
+    static func snapshot(screensOf ids: [Session.ID] = [], rows: Int = 0, hiding: String = "", pinning: String = "") -> Snapshot? {
         let captures = ids.flatMap { [";", "display-message", "-p", mark, ";", "capture-pane", "-p", "-t", "\($0):"] }
         guard let asked = run(["list-sessions", "-F", format] + captures) else { return nil }
         // Only tmux saying that no server is running means "no sessions". Any other answer without a session
         // in it is a failure, and must not empty the sidebar.
         let noServer = asked.err.contains("no server running") || asked.err.contains("error connecting")
-        let snapshot = parse(asked.out, screensOf: ids, rows: rows, hiding: hiding)
+        let snapshot = parse(asked.out, screensOf: ids, rows: rows, hiding: hiding, pinning: pinning)
         guard !snapshot.sessions.isEmpty || noServer else { return nil }
         return snapshot
     }
 
-    static func parse(_ output: String, screensOf ids: [Session.ID], rows: Int, hiding: String = "") -> Snapshot {
-        // A pattern that is not a regular expression hides nothing.
+    static func parse(_ output: String, screensOf ids: [Session.ID], rows: Int, hiding: String = "", pinning: String = "") -> Snapshot {
+        // A pattern that is not a regular expression hides nothing, and pins nothing.
         let hidden = hiding.isEmpty ? nil : try? Regex(hiding)
+        let pinned = pinning.isEmpty ? nil : try? Regex(pinning)
         let chunks = output.components(separatedBy: mark + "\n")
         var snapshot = Snapshot()
         for line in chunks[0].split(separator: "\n") {
@@ -76,13 +78,31 @@ enum Tmux {
         // A session that just ended stops the chain there, so later ones simply have no screen this time.
         for (id, screen) in zip(ids, chunks.dropFirst()) {
             // A row keeps its indentation, which a preview may want; the pattern is tried on its text.
-            let telling = screen.split(separator: "\n").filter { row in
+            var telling = screen.split(separator: "\n").filter { row in
                 let text = row.trimmingCharacters(in: .whitespaces)
                 return !text.isEmpty && (hidden.map { (try? $0.firstMatch(in: text)) == nil } ?? true)
+            }
+            // The lowest row that matches is the pin: a status line is at the bottom of its screen.
+            for row in telling.indices.reversed() where pinned != nil {
+                let text = telling[row].trimmingCharacters(in: .whitespaces)
+                guard let match = try? pinned?.firstMatch(in: text) else { continue }
+                let captured = match.output.count > 1 ? match.output[1].substring : nil
+                snapshot.pins[id] = captured.map(String.init) ?? text
+                telling.remove(at: row)
+                break
             }
             snapshot.screens[id] = telling.suffix(rows).map { String($0.replacing(#/\s+$/#, with: "")) }
         }
         return snapshot
+    }
+
+    /// The folder of the session's pane: where a relative path that it printed starts. None for a window
+    /// of several panes, where tmt does not know which of them printed it.
+    static func folder(of id: Session.ID) -> String? {
+        let one = "#{?#{==:#{window_panes},1},#{pane_current_path},}"
+        guard let asked = run(["display-message", "-p", "-t", "\(id):", one]), asked.ok else { return nil }
+        let folder = asked.out.trimmingCharacters(in: .newlines)
+        return folder.isEmpty ? nil : folder
     }
 
     // MARK: Changing

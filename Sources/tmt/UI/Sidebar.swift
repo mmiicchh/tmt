@@ -27,6 +27,8 @@ struct Sidebar: View {
                         if let group = cluster.group { frame(group, cluster.tabs) } else { card(cluster.tabs[0], alone: true) }
                     }
                 }
+                // A card slides to its new place when the order changes. What a card shows changes at once.
+                .animation(still ? nil : .easeInOut(duration: 0.25), value: model.shown.map(\.id))
                 // More room on the right, for the scroll bar that floats there (see MainWindow).
                 .padding(.leading, 8).padding(.trailing, 13).padding(.vertical, Self.fade)
             }
@@ -49,7 +51,7 @@ struct Sidebar: View {
     /// Always the same number of rows, so a card keeps its height while its session scrolls.
     private func rows(_ tab: Session) -> [String] {
         let count = Prefs.rows(storedRows)
-        let lines = (model.previews[tab.id] ?? []).suffix(count).map { $0.trimmingCharacters(in: .whitespaces) }
+        let lines = model.rows(of: tab.id).suffix(count)      // the setting may be ahead of the view's copy of it
         return lines + Array(repeating: " ", count: count - lines.count)
     }
 
@@ -133,6 +135,7 @@ struct Sidebar: View {
         let on = model.selected == tab.id, radius: CGFloat = alone ? 9 : 6
         return VStack(alignment: .leading, spacing: 4) {
             title(tab, Text(tab.name)).font(.system(size: 13, weight: .semibold)).foregroundStyle(ink.opacity(on ? 1 : 0.75))
+            if let pin = model.pins[tab.id] { Pin(text: pin) }
             // One Text per screen row, so a long row is cut off instead of wrapping into the next.
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(rows(tab).enumerated()), id: \.offset) { Text($1).lineLimit(1) }
@@ -147,6 +150,10 @@ struct Sidebar: View {
         .contentShape(Rectangle())
         .onTapGesture { notice.attempt { () throws(Refusal) in try model.select(tab.name) } }
         .contextMenu {
+            if model.order == .input {
+                Button("Send to Back") { notice.attempt { () throws(Refusal) in try model.sendToBack(tab.name) } }
+                Divider()
+            }
             Button("Rename…") { Dialogs.rename(tab.name, in: model) }
             Button("Remove from sidebar") { notice.attempt { () throws(Refusal) in try model.remove(tab.name) } }
             Divider()
@@ -175,5 +182,13 @@ private struct Refused: View {
                 .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(ink.opacity(0.3)))
                 .padding(8)
         }
+    }
+}
+
+/// The line a tab shows under its name, on its card and in its panel.
+struct Pin: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(nsColor: .controlAccentColor)).lineLimit(1)
     }
 }

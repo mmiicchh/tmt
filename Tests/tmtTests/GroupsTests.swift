@@ -40,26 +40,26 @@ final class GroupsTests {
     @Test func groupingSortsTheTabsAndSwitchingItOffKeepsThatOrder() throws {
         let model = model(["notes", "WEB-1", "DB-0", "WEB-0"])
         #expect(model.clusters.map(\.group) == [nil, nil, nil, nil])
-        model.group(true)
+        model.arrange(by: .grouped)
         #expect(model.tabs.map(\.name) == ["DB-0", "WEB-0", "WEB-1", "notes"])
         #expect(model.clusters.map(\.group) == ["DB", "WEB", nil])
         #expect(model.clusters[1].tabs.map(\.name) == ["WEB-0", "WEB-1"])
         #expect(throws: Refusal("Tabs are sorted while they are grouped.")) { try model.move("notes", to: 0) }
-        model.group(false)
+        model.arrange(by: .flat)
         #expect(model.tabs.map(\.name) == ["DB-0", "WEB-0", "WEB-1", "notes"])
         #expect(store.stringArray(forKey: Prefs.Key.tabs) == ["DB-0", "WEB-0", "WEB-1", "notes"])
     }
 
     @Test func aRenamedTabMovesToItsGroup() {
         let model = model(["WEB-0", "notes"])
-        model.group(true)
+        model.arrange(by: .grouped)
         model.apply(Snapshot(server: "1", sessions: [Session(id: "$0", name: "WEB-0"), Session(id: "$1", name: "AA-0")]))
         #expect(model.tabs.map(\.name) == ["AA-0", "WEB-0"])
     }
 
     @Test func aChangedRuleIsFollowedAtTheNextAnswerFromTmux() {
         let model = model(["AA-0", "WEB-0"])
-        model.group(true)
+        model.arrange(by: .grouped)
         store.set("WEB", forKey: Prefs.Key.groupsFirst)
         model.apply(Snapshot(server: "1", sessions: sessions(["AA-0", "WEB-0"])))
         #expect(model.tabs.map(\.name) == ["WEB-0", "AA-0"])
@@ -67,7 +67,7 @@ final class GroupsTests {
 
     @Test func selectingATabOpensItsFoldedGroupAndFoldingKeepsTheSelection() throws {
         let model = model(["WEB-0", "WEB-1"])
-        model.group(true)
+        model.arrange(by: .grouped)
         try model.select("WEB-1")
         model.fold("WEB", true)
         #expect(model.selectedName == "WEB-1")
@@ -86,7 +86,7 @@ final class GroupsTests {
         #expect(model.availableGroups.isEmpty)                      // grouping is off, so there are no groups to bring back
         #expect(throws: Refusal("There is no group “WEB” in the sidebar.")) { try model.remove(group: "WEB") }
         #expect(model.tabs.map(\.name) == ["notes", "API-0"])
-        model.group(true)
+        model.arrange(by: .grouped)
         #expect(model.availableGroups.map(\.name) == ["WEB"])      // two of them are outside, so they can come back together
         #expect(model.availableGroups.map(\.count) == [2])
     }

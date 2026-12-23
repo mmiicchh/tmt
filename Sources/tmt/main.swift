@@ -2,6 +2,9 @@ import AppKit
 
 let words = CommandLine.arguments.dropFirst().filter { $0 != Profile.flag }
 if words.first == "ctl" { exit(Control.client(Array(words.dropFirst()))) }
+if words.first == "peek" { exit(PeekClient.run(Array(words.dropFirst()))) }
+// A mistyped command must not pass for a start. macOS may hand the app options of its own, which begin with a dash.
+if let word = words.first, !word.hasPrefix("-") { exit(Control.complain("tmt: there is no command “\(word)”. There are ctl and peek.", 64)) }
 
 // One copy at a time: when tmt is already running, bring it forward and leave.
 if LineSocket.ask(Profile.socketPath, #"{"op":"activate"}"#) != nil { exit(0) }
@@ -10,8 +13,7 @@ if LineSocket.ask(Profile.socketPath, #"{"op":"activate"}"#) != nil { exit(0) }
 // `open` from a pane (the parent is then launchd) and for a debug copy, which scripts start in panes.
 if getenv("TMUX") != nil {
     guard Profile.debug || getppid() == 1 else {
-        FileHandle.standardError.write(Data("tmt does not start inside tmux. Open it from the Dock, or with “open -a tmt”.\n".utf8))
-        exit(1)
+        exit(Control.complain("tmt does not start inside tmux. Open it from the Dock, or with “open -a tmt”.", 1))
     }
     unsetenv("TMUX")
     unsetenv("TMUX_PANE")

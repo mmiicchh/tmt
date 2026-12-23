@@ -32,6 +32,8 @@ Every answer has `ok`. Only a refusal has `error`.
 | `op` | Other fields | Effect |
 |---|---|---|
 | `state` | | Changes nothing and reports the sidebar. See below. |
+| `peek` | `sort` (optional) | Changes nothing and reports the sidebar with each tab's rows and times. See below. |
+| `sort` | `by` | Orders the tabs as the switch in the title bar does: `flat` (the user's own order), `grouped`, `input` (typed into last comes first) or `output` (printed last comes first). |
 | `session` | `name`, and how it should be | Makes one session as described. See below. |
 | `clear` | | Empties the sidebar. The tmux sessions keep running. |
 | `activate` | `toggle` (optional) | Brings the tmt window to the front. With `"toggle":true`, a tmt that is already in front goes back to the app that was in front before it. |
@@ -41,7 +43,7 @@ Every answer has `ok`. Only a refusal has `error`.
     → {"op":"state"}
     ← {"ok":true,"protocol":1,"sessions":[{"name":"api","selected":true},{"name":"worker"}]}
 
-`sessions` are the tabs from top to bottom. Each entry has the fields a `session` request
+`sessions` are the tabs from top to bottom, in the order chosen in the app. Each entry has the fields a `session` request
 takes, so it can be sent back as one. `selected` appears only on the session that is on screen.
 
 An entry also says what its tab has to tell, which tmt works out and a request cannot set.
@@ -51,6 +53,27 @@ The session on screen has neither.
 `protocol` is the version of this protocol.
 
 tmt reports only its own sidebar. For every session tmux has, ask tmux: `tmux list-sessions`.
+
+### `peek`
+
+`peek` is for reading the sidebar somewhere else, such as a terminal on another device.
+
+    → {"op":"peek"}
+    ← {"ok":true,"order":"grouped","sessions":[{"name":"WEB-0","group":"WEB","unread":true,
+       "printed":1797550351,"typed":1797543120,"rows":["Tests passed","Done."]}]}
+
+An entry has what `state` says of the tab, and also:
+
+| Field | Meaning |
+|---|---|
+| `group` | The tab's group. Only the order `grouped` has groups. |
+| `printed` | When the session's active window last printed, in seconds since 1970. |
+| `typed` | When the user last typed, pasted or dropped something into the tab's terminal in tmt, in seconds since 1970. tmt counts this itself and keeps it between runs, so the field is missing until the user types there, and input from elsewhere does not count. |
+| `pin` | The line the tab shows under its name, when Settings pins one and the screen has it. |
+| `rows` | The rows the tab's card shows. |
+
+`order` is the order of the answer. It is the sidebar's, which the operation `sort` chooses,
+unless the field `sort` names another for this answer alone.
 
 ### `session`
 
@@ -95,7 +118,18 @@ without other fields can be given by its name alone.
     tmt ctl '[{"op":"clear"},{"op":"session","name":"food"}]'
 
 It exits with 0 when the request was done, 1 when tmt refused it or any request of a list,
-and 2 when tmt is not running.
+and 2 when tmt is not running. A word after `tmt` that is no command is refused with 64.
+
+`tmt peek` lets you look into the sessions open in tmt from another terminal, for example over
+SSH. It sends a `peek` request and prints the answer as text: for each session a line with its
+name, then its mark and how long ago it printed and was typed into, its pinned line and its
+latest lines, cut at the terminal's width.
+
+    tmt peek                  # the sidebar, in its own order
+    tmt peek --sort output    # this once, the session that printed last comes first
+    watch -n2 tmt peek        # prints again every two seconds, until Ctrl+C
+
+It exits as `tmt ctl` does. For more of one session, attach to it: `tmux attach -t WEB-0`.
 
 ## Testing a build: `tmt --debug`
 
@@ -111,7 +145,8 @@ A debug copy also accepts these operations:
 | `shot` | `path` | Writes a picture of the main window to `path`, and of any other open window to the same path with a number before the extension. |
 | `event` | `type`, and what that type needs | Delivers one mouse or key event to the main window. |
 | `type` | `text` | Types the text into whatever has the focus in the main window. |
-| `peek` | `name`, `y` (optional) | Opens the panel that shows more of a tab's screen, as resting the pointer on its card does. `y` is where that card's top would be, in points below the window's. |
+| `panel` | `name`, `y` (optional) | Opens the panel that shows more of a tab's screen, as resting the pointer on its card does. `y` is where that card's top would be, in points below the window's. |
+| `link` | `x`, `y` | Answers with `choices`: what a right click at that point of the window would offer, as a list of titles. The list is empty where the click would go to the session. |
 | `refuse` | `text` | Shows the text at the sidebar's bottom, as tmt shows why it refused a click or a drag. |
 | `quit` | | Stops the copy. |
 

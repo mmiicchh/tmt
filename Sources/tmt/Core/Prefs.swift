@@ -4,9 +4,9 @@ import Foundation
 enum Prefs {
     enum Key {
         static let tmuxPath = "tmuxPath", sessionDir = "sessionDir", previewRows = "previewRows"
-        static let tabs = "tabs", selected = "selected", sidebarWidth = "sidebarWidth", awake = "awake"
-        static let grouping = "grouping", groupBy = "groupBy", groupsFirst = "groupsFirst", folded = "folded"
-        static let lastDir = "lastDir", hideLines = "hideLines"
+        static let tabs = "tabs", selected = "selected", typed = "typed", back = "back", sidebarWidth = "sidebarWidth", awake = "awake"
+        static let order = "order", arranged = "arranged", grouping = "grouping", groupBy = "groupBy", groupsFirst = "groupsFirst", folded = "folded"
+        static let lastDir = "lastDir", hideLines = "hideLines", pinLine = "pinLine"
     }
 
     static let store = Profile.store
@@ -41,12 +41,17 @@ enum Prefs {
     /// mode ("⏵⏵ auto mode on") or offers "? for shortcuts".
     static let defaultHidden = #"^[\s\-─━═_=~]+$|^[⏵⏸]+ |^\? for shortcuts"#
     static var hiddenLines: String {
-        let pattern = (store.string(forKey: Key.hideLines) ?? "").trimmingCharacters(in: .whitespaces)
+        let pattern = text(Key.hideLines)
         return pattern.isEmpty ? defaultHidden : pattern
     }
 
+    /// A screen row that matches is shown under the tab's name and not among its rows. Empty pins nothing.
+    static var pinnedLine: String { text(Key.pinLine) }
+
     private static func path(_ key: String) -> String? {
-        let text = (store.string(forKey: key) ?? "").trimmingCharacters(in: .whitespaces)
+        let text = text(key)
         return text.isEmpty ? nil : (text as NSString).expandingTildeInPath
     }
+
+    private static func text(_ key: String) -> String { (store.string(forKey: key) ?? "").trimmingCharacters(in: .whitespaces) }
 }

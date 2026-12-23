@@ -45,7 +45,7 @@ struct Control {
     private mutating func add<C: Command>(_ type: C.Type, on target: C.Target) {
         commands[C.op] = { request in
             let command: C
-            do { command = try JSONDecoder().decode(C.self, from: request) } catch { throw Refusal(C.complaint(about: error)) }
+            do { command = try JSONDecoder().decode(C.self, from: request) } catch { throw error as? Refusal ?? Refusal(C.complaint(about: error)) }
             try command.run(on: target)
             return command.report(on: target)
         }
@@ -82,27 +82,40 @@ struct Control {
 
     private static func refusal(_ message: String) -> [String: Any] { ["ok": false, "error": message] }
 
-    private static func json(_ answer: Any) -> String {
+    static func json(_ answer: Any) -> String {
         let data = try! JSONSerialization.data(withJSONObject: answer, options: [.sortedKeys, .withoutEscapingSlashes])
         return String(decoding: data, as: UTF8.self)
     }
 
     // MARK: The command line client
 
+    static let notRunning = "tmt is not running"
+
+    /// Sends one request for a command that prints no JSON. Without an answer it says why and leaves:
+    /// with 2 when tmt is not running and 1 when it refused.
+    static func ask(_ request: [String: Any]) -> [String: Any] {
+        guard let line = LineSocket.ask(Profile.socketPath, json(request)) else { exit(complain(notRunning, 2)) }
+        let answer = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] ?? [:]
+        guard answer["ok"] as? Bool == true else { exit(complain(answer["error"] as? String ?? line, 1)) }
+        return answer
+    }
+
+    /// Says why on standard error and returns the exit status.
+    static func complain(_ message: String, _ status: Int32) -> Int32 {
+        FileHandle.standardError.write(Data((message + "\n").utf8))
+        return status
+    }
+
     /// `tmt ctl state` is short for an operation without fields. Returns the exit status: 0 done,
     /// 1 refused (for a list: any of it), 2 tmt is not running, 64 not one request.
     static func client(_ words: [String]) -> Int32 {
         guard words.count == 1, let word = words.first else {
-            FileHandle.standardError.write(Data("usage: tmt ctl '<request as JSON>', or tmt ctl <operation>; see docs/control.md\n".utf8))
-            return 64
+            return complain("usage: tmt ctl '<request as JSON>', or tmt ctl <operation>; see docs/control.md", 64)
         }
         // A request is one line. Outside a JSON string a line break is only space.
         let written = word.hasPrefix("{") || word.hasPrefix("[")
         let request = written ? word.replacingOccurrences(of: "\n", with: " ") : json(["op": word])
-        guard let answer = LineSocket.ask(Profile.socketPath, request) else {
-            FileHandle.standardError.write(Data("tmt is not running\n".utf8))
-            return 2
-        }
+        guard let answer = LineSocket.ask(Profile.socketPath, request) else { return complain(notRunning, 2) }
         print(answer)
         let parsed = try? JSONSerialization.jsonObject(with: Data(answer.utf8))
         let answers = (parsed as? [[String: Any]]) ?? (parsed as? [String: Any]).map { [$0] } ?? [[:]]
